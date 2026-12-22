@@ -1,0 +1,38 @@
+name: Ask about video review
+description: Get one automated reply about the worksheet or Revision Desk.
+title: "[Review help] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Public support from tech Cloud.** Put a short, general question in the title. Choose a topic below. Your question, username and the answer will be public. Keep footage, names, emails, private codes and payment details out of this form. A rule-based bot replies with instructions in your selected language. The demo is free. Checkout for the $19 edition is closed.
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Review topic
+      options:
+        - Timestamped client feedback
+        - Private video review
+        - Conflicting changes
+        - CSV handoff
+        - Free template and pricing
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Reply language
+      options:
+        - English
+        - Français
+        - العربية
+    validations:
+      required: true
+  - type: checkboxes
+    id: request
+    attributes:
+      label: Reply request
+      options:
+        - label: Please send one automated reply from tech Cloud here.
+          required: true
+        - label: Include a link to the free Revision Desk demo.
