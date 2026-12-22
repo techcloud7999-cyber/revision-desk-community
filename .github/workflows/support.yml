@@ -1,0 +1,84 @@
+name: Revision Desk opt-in support
+on:
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+concurrency:
+  group: 'review-help-${{ github.event.issue.number }}'
+  cancel-in-progress: false
+jobs:
+  answer:
+    if: github.repository == 'techcloud7999-cyber/revision-desk-community' && github.event.issue.user.type == 'User' && startsWith(github.event.issue.title, '[Review help]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Answer the chosen topic once
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs'
+          const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
+          const repo = 'techcloud7999-cyber/revision-desk-community'
+          const id = event.issue.number
+          if (event.action !== 'opened' || event.repository.full_name !== repo ||
+              !Number.isSafeInteger(id) || id < 1 || event.issue.pull_request) process.exit(0)
+          const url = 'https://api.github.com/repos/' + repo + '/issues/' + id
+          async function api(suffix, body) {
+            const response = await fetch(url + suffix, {
+              method: body ? 'POST' : 'GET',
+              headers: { Authorization: 'Bearer ' + process.env.GH_TOKEN,
+                Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+              redirect: 'error',
+              signal: AbortSignal.timeout(15000),
+              body: body ? JSON.stringify(body) : undefined
+            })
+            if (!response.ok) throw Error('GitHub returned ' + response.status)
+            return response.json()
+          }
+          function reply(issue) {
+            if (issue.state !== 'open' || issue.locked || issue.pull_request || issue.user?.type !== 'User' ||
+                !issue.title.startsWith('[Review help]') || !issue.title.slice(13).trim()) return
+            const text = String(issue.body || '').replace(/\r/g, '').trim()
+            const fields = text.split(/^### /m).map(s => s.trim()).filter(Boolean)
+            if (fields.length !== 3) return
+            const topics = ['Timestamped client feedback', 'Private video review', 'Conflicting changes', 'CSV handoff', 'Free template and pricing']
+            const languages = ['English','Français','العربية']
+            const topic = topics.findIndex(t => fields[0].replace(/\s+/g,' ') === 'Review topic ' + t)
+            const lang = languages.findIndex(l => fields[1].replace(/\s+/g,' ') === 'Reply language ' + l)
+            const lines = fields[2].split('\n').map(s => s.trim()).filter(Boolean)
+            if (topic < 0 || lang < 0 || lines[0] !== 'Reply request' || lines.length > 3 ||
+                !/^- \[x\] Please send one automated reply from tech Cloud here\.$/i.test(lines[1] || '')) return
+            if (lines[2] && !/^- \[[ x]\] Include a link to the free Revision Desk demo\.$/i.test(lines[2])) return
+            const link = /^- \[x\]/i.test(lines[2] || '')
+            const copy = [
+              ['Pause the clip at the exact moment and record the cut version, timestamp and owner. Replace “too slow” with a change you can check, such as starting on the first movement of the door.',
+               'Mettez la vidéo en pause, puis notez la version, le minutage et le responsable. Précisez ce qui doit changer, par exemple démarrer au premier mouvement de la porte.',
+               'أوقف الفيديو عند اللحظة المطلوبة وسجل رقم النسخة والتوقيت والمسؤول. اجعل التعديل قابلاً للتحقق، مثل بدء اللقطة مع أول حركة للباب.'],
+              ['Open the clip locally and put only your notes in the worksheet. Review the CSV for client details before sharing it. Keep private footage off GitHub.',
+               'Ouvrez la vidéo sur votre appareil. Notez les changements dans le tableau et retirez les données du client avant de partager le CSV. Gardez la vidéo hors de GitHub.',
+               'افتح الفيديو على جهازك واكتب التعديلات في الجدول. احذف معلومات العميل قبل مشاركة الملف ولا ترفع الفيديو إلى GitHub.'],
+              ['Keep both requests in the same row and mark it Conflict. Ask the decision maker which outcome matters most. Record that choice in Decision, then check it in the next cut.',
+               'Gardez les deux demandes sur une ligne avec le statut Conflict. Faites trancher la personne responsable, consignez son choix dans Decision et vérifiez la nouvelle version.',
+               'اجمع الطلبين في سطر واحد وحدد الحالة Conflict. اطلب من المسؤول اختيار الحل وسجله في خانة Decision ثم راجع النسخة التالية.'],
+              ['Import Timestamp as text so 00:18 stays at eighteen seconds. Sort notes by version and time. Export a CSV, reopen it and check the first and last notes before sharing.',
+               'Importez Timestamp au format texte pour conserver les secondes. Triez par version et minutage. Rouvrez le CSV exporté et contrôlez la première et la dernière note.',
+               'استورد عمود التوقيت كنص للحفاظ على الثواني. رتب الملاحظات حسب النسخة والتوقيت وأعد فتح ملف CSV لمراجعة أول وآخر ملاحظة قبل الإرسال.'],
+              ['Download Video-review-template.csv from the project and replace the example rows with your own notes. The worksheet and six-note demo are free. Checkout for the $19 team edition is closed.',
+               'Téléchargez Video-review-template.csv et remplacez les exemples. Le tableau et la démo de six notes sont gratuits. Le paiement de la version équipe à 19 USD est fermé.',
+               'نزّل ملف Video-review-template.csv واستبدل الأمثلة بملاحظاتك. الجدول والتجربة لست ملاحظات مجانيان. الدفع للنسخة الكاملة بسعر 19 دولاراً مغلق حالياً.']
+            ]
+            const intro = ['Automated answer from tech Cloud, maker of Revision Desk.', 'Réponse automatique de tech Cloud, créateur de Revision Desk.', 'رد تلقائي من tech Cloud، مطوّر Revision Desk.'][lang]
+            const label = ['Open the free demo', 'Ouvrir la démo gratuite', 'افتح التجربة المجانية'][lang]
+            const destination = 'https://script.google.com/macros/s/AKfycbwNHbbvE-5YVRe5x_cP7yz6ugwTGuVJuSSAmV1uaN99zchXf08aDfI6XWprcZvh9w0d/exec?via=answer&topic=' + ['notes','privacy','conflict','export','price'][topic]
+            return intro + '\n\n' + copy[topic][lang] + (link ? '\n\n['+label+']('+destination+')' : '')
+          }
+          const body = reply(event.issue)
+          if (!body) process.exit(0)
+          const current = await api('')
+          if (current.comments !== 0 || current.id !== event.issue.id || current.body !== event.issue.body ||
+              current.title !== event.issue.title || reply(current) !== body) process.exit(0)
+          const sent = await api('/comments', { body })
+          if (!sent.id) throw Error('Unconfirmed response. Check the issue before any further action.')
+          JS
